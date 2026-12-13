@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IELTS Band 9 AI Prep (Bangla)</title>
+<style>
+  :root { --primary: #2563eb; --bg: #f8fafc; --card: #ffffff; --text: #1e293b; }
+  body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 15px; }
+  .container { max-width: 600px; margin: auto; }
+  header { text-align: center; padding: 15px 0; }
+  h1 { font-size: 1.4rem; color: var(--primary); margin: 0; }
+  .api-box { background: #e0e7ff; padding: 10px; border-radius: 8px; margin-bottom: 15px; display: flex; gap: 8px; }
+  .api-box input { flex: 1; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; }
+  .api-box button { background: var(--primary); color: white; border: none; padding: 8px 12px; border-radius: 6px; cursor: pointer; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 15px; }
+  .tab { flex: 1; padding: 10px; background: #e2e8f0; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 0.85rem; }
+  .tab.active { background: var(--primary); color: white; }
+  .card { background: var(--card); padding: 15px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); display: none; }
+  .card.active { display: block; }
+  textarea, input[type="text"] { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; margin-bottom: 10px; font-size: 1rem; }
+  .btn { width: 100%; padding: 12px; background: var(--primary); color: white; border: none; border-radius: 8px; font-size: 1rem; font-weight: bold; cursor: pointer; margin-bottom: 10px; }
+  .btn-mic { background: #dc2626; }
+  .btn-mic.listening { background: #16a34a; animation: pulse 1.2s infinite; }
+  .output { background: #f1f5f9; padding: 12px; border-radius: 8px; white-space: pre-wrap; line-height: 1.6; font-size: 0.95rem; margin-top: 10px; border-left: 4px solid var(--primary); }
+  @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>🎯 IELTS Band 7-9 AI Coach</h1>
+    <small>Speaking • Writing • Vocab (বাংলা সাপোর্টসহ)</small>
+  </header>
+
+  <div class="api-box">
+    <input type="password" id="apiKey" placeholder="এখানে Gemini API Key পেস্ট করুন">
+    <button onclick="saveKey()">Save</button>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('speaking', this)">🎙️ Speaking</button>
+    <button class="tab" onclick="switchTab('writing', this)">✍️ Writing</button>
+    <button class="tab" onclick="switchTab('vocab', this)">📚 Vocab/Para</button>
+  </div>
+
+  <div id="speaking" class="card active">
+    <p><strong>AI Speaking Partner:</strong> মাইকে চাপ দিয়ে ইংরেজিতে কথা বলুন, AI ভুল ধরে বাংলায় বুঝিয়ে দেবে।</p>
+    <button id="micBtn" class="btn btn-mic" onclick="toggleMic()">🎙️ Start Speaking (কথা বলুন)</button>
+    <textarea id="speechText" rows="3" placeholder="আপনার বলা কথা এখানে উঠবে (চাইলে টাইপও করতে পারেন)..."></textarea>
+    <button class="btn" onclick="checkSpeaking()">Check Mistakes &amp; Score (ভুল ধরুন)</button>
+    <div id="speakingOut" class="output" style="display:none;"></div>
+  </div>
+
+  <div id="writing" class="card">
+    <p><strong>Writing Task 1 / 2 Checker:</strong> আপনার লেখা পেস্ট করুন, ব্যান্ড স্কোর ও বাংলা ব্যাখ্যা পাবেন।</p>
+    <textarea id="writingText" rows="6" placeholder="এখানে আপনার Essay বা Report পেস্ট করুন..."></textarea>
+    <button class="btn" onclick="checkWriting()">Evaluate Writing (মূল্যায়ন করুন)</button>
+    <div id="writingOut" class="output" style="display:none;"></div>
+  </div>
+
+  <div id="vocab" class="card">
+    <p><strong>Band 7-9 Vocab &amp; Paraphraser:</strong> যেকোনো শব্দ বা বাক্য লিখুন।</p>
+    <input type="text" id="vocabInput" placeholder="শব্দ বা বাক্য লিখুন (যেমন: Important বা People use phones)...">
+    <button class="btn" onclick="checkVocab()">Get Band 9 Synonyms &amp; Bangla</button>
+    <div id="vocabOut" class="output" style="display:none;"></div>
+  </div>
+</div>
+
+<script>
+  document.getElementById('apiKey').value = localStorage.getItem('gemini_key') || '';
+  function saveKey() {
+    localStorage.setItem('gemini_key', document.getElementById('apiKey').value.trim());
+    alert('API Key সেভ হয়েছে!');
+  }
+
+  function switchTab(id, el) {
+    document.querySelectorAll('.card').forEach(c => c.classList.remove('active'));
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    el.classList.add('active');
+  }
+
+  let recognition;
+  let isListening = false;
+  if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    recognition = new SpeechRec();
+    recognition.lang = 'en-US';
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.onresult = (e) => {
+      let transcript = '';
+      for (let i = 0; i < e.results.length; i++) transcript += e.results[i][0].transcript;
+      document.getElementById('speechText').value = transcript;
+    };
+  }
+
+  function toggleMic() {
+    if (!recognition) return alert('আপনার ব্রাউজারে ভয়েস সাপোর্ট নেই, Chrome ব্যবহার করুন।');
+    const btn = document.getElementById('micBtn');
+    if (!isListening) {
+      recognition.start();
+      isListening = true;
+      btn.textContent = '🛑 Stop Speaking (থামুন)';
+      btn.classList.add('listening');
+    } else {
+      recognition.stop();
+      isListening = false;
+      btn.textContent = '🎙️ Start Speaking (কথা বলুন)';
+      btn.classList.remove('listening');
+    }
+  }
+
+  async function callGemini(prompt, outId) {
+    const key = localStorage.getItem('gemini_key');
+    if (!key) return alert('আগে উপরে আপনার Gemini API Key দিয়ে Save চাপুন!');
+    const out = document.getElementById(outId);
+    out.style.display = 'block';
+    out.textContent = '⏳ AI বিশ্লেষণ করছে, অপেক্ষা করুন...';
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error?.message || `Request failed (${res.status})`);
+      const reply = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!reply) throw new Error('The API returned no text response.');
+      out.textContent = reply;
+    } catch (err) {
+      out.textContent = '❌ সমস্যা হয়েছে: ' + err.message;
+    }
+  }
+
+  function checkSpeaking() {
+    const text = document.getElementById('speechText').value.trim();
+    if (!text) return alert('আগে কিছু বলুন বা লিখুন!');
+    const prompt = `You are a strict IELTS Speaking Examiner for a Bengali student. Analyze this spoken response: "${text}".
+    Provide output clearly in this format:
+    1. Estimated Band Score (0-9)
+    2. Grammar & Vocabulary Mistakes (Explain why it is wrong in simple Bengali)
+    3. Band 8-9 Upgraded Version (In natural English)
+    4. Next Examiner Follow-up Question (In English)`;
+    callGemini(prompt, 'speakingOut');
+  }
+
+  function checkWriting() {
+    const text = document.getElementById('writingText').value.trim();
+    if (!text) return alert('আগে লেখা পেস্ট করুন!');
+    const prompt = `You are an IELTS Writing Examiner for a Bengali student. Evaluate this text: "${text}".
+    Provide:
+    1. Overall Band Score & Criteria breakdown
+    2. Key Grammatical & Lexical Mistakes (Explain in Bengali)
+    3. Band 8.5 Rewritten Sample Version`;
+    callGemini(prompt, 'writingOut');
+  }
+
+  function checkVocab() {
+    const text = document.getElementById('vocabInput').value.trim();
+    if (!text) return alert('শব্দ বা বাক্য লিখুন!');
+    const prompt = `For IELTS Band 7-9 preparation, analyze this word or sentence: "${text}".
+    Give:
+    1. বাংলা অর্থ (Bengali Meaning)
+    2. 4 Band 7-9 Synonyms & 2 Antonyms (if it's a word) OR 3 Band 8-9 Paraphrased Versions (if it's a sentence)
+    3. Example sentence for IELTS Speaking/Writing`;
+    callGemini(prompt, 'vocabOut');
+  }
+</script>
+</body>
+</html>
